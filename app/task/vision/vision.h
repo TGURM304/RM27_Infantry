@@ -20,6 +20,13 @@ namespace vision {
         } __attribute__((packed));
     static_assert(sizeof(PcToGimbal) < 64);
 
+    struct state_t {
+        PcToGimbal pkg;
+        uint32_t timestamp;
+    };
+
+    state_t state();
+
     struct GimbalToPc {
         uint8_t mode;       //  0: 空闲, 1: 自瞄, 2: 小符, 3: 大符
         float q[4];         //  wxyz顺序
@@ -35,6 +42,6 @@ namespace vision {
     void send(uint8_t mode, const float *q, float yaw, float yaw_vel, float pitch, float pitch_vel);
     PcToGimbal *receive();
     void vision_callback(bsp_uart_e device, const uint8_t *data, size_t len);
-
+    uint32_t last_update_time();
 }
 
