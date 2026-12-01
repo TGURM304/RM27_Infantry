@@ -22,8 +22,8 @@ enum gimbal_mode_e {
 
 typedef struct {
     struct {
-        float yaw; float pitch; float roll;
-        float yaw_vel; float pitch_vel; float roll_vel;
+        float yaw; float pitch; float roll; // deg
+        float yaw_vel; float pitch_vel; float roll_vel; // deg/s
     } ins;
 
     rc::dr16::data_t rc;
