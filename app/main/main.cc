@@ -59,7 +59,7 @@ extern "C" [[noreturn]] void app_entrance(void *args) {
     rc::dr16::init(E_UART_5);
     // rc::ht10::init(E_UART_5);
 
-    ins::init();
+    ins::init({0, -1, 0, -1, 0, 0, 0, 0, -1});
     while (!ins::ready()) {
         os::task::sleep(5);
         bsp_iwdg_refresh();
