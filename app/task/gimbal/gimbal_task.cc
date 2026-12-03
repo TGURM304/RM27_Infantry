@@ -1,5 +1,5 @@
 //
-// Created by double_J on 2026/10/31.
+// Created by JJ on 2026/10/31.
 //
 #include <algorithm>
 #include "def.h"
@@ -81,7 +81,8 @@ void gimbal_update();
 
         vision::send(1, &ins::data()->q[0], gimbal.ins.yaw * fpi / 180.f, gimbal.ins.yaw_vel * fpi / 180.f, gimbal.ins.pitch * fpi / 180.f, gimbal.ins.pitch_vel * fpi / 180.f);
 
-        vofa::send(E_UART_1, vision::last_update_time(), vision::receive()->pitch_target,vision::receive()->yaw_target, vision_rx.timestamp, vision_rx.pkg.yaw_target, vision_rx.pkg.pitch_target);
+        // vofa::send(E_UART_1, ins::data()->yaw, ins::data()->roll, ins::data()->pitch, ins::data()->gyro[0], ins::data()->gyro[1], ins::data()->gyro[2]);
+        // vofa::send(E_UART_1, vision::last_update_time(), vision::receive()->pitch_target,vision::receive()->yaw_target, vision_rx.timestamp, vision_rx.pkg.yaw_target, vision_rx.pkg.pitch_target);
         os::task::sleep(1);
     }
 }
@@ -120,11 +121,11 @@ void gimbal_data_update() {
     gimbal.rc = rc::dr16::state();
     vision_rx = vision::state();
 
-    gimbal.ins.pitch = -((ins::data()->roll > 0.0f) ? (ins::data()->roll - fpi) : (ins::data()->roll + fpi)) * 180.f / fpi;
-    gimbal.ins.pitch_vel = -ins::data()->gyro[0] * 180.f / fpi;
+    gimbal.ins.pitch = ins::data()->pitch * 180.f / fpi;
+    gimbal.ins.pitch_vel = ins::data()->gyro[1] * 180.f / fpi;
 
     gimbal.ins.yaw = ins::data()->yaw * 180.f / fpi;
-    gimbal.ins.yaw_vel = -ins::data()->gyro[2] * 180.f / fpi;
+    gimbal.ins.yaw_vel = ins::data()->gyro[2] * 180.f / fpi;
 }
 void gimbal_console() {
     gimbal.yaw_torque = 0.f;
@@ -211,7 +212,7 @@ void gimbal_console() {
 }
 
 void gimbal_update() {
-    fold_pitch_motor.control(gimbal.fold_motor_target_angle, 4);
-    pitch_motor.control(0.f, 0.f, 0.f, 0.f, gimbal.pitch_torque);
-    yaw_motor.control(0.f, 0.f, 0.f, 0.f, gimbal.yaw_torque);
+     fold_pitch_motor.control(gimbal.fold_motor_target_angle, 4);
+     pitch_motor.control(0.f, 0.f, 0.f, 0.f, gimbal.pitch_torque);
+     yaw_motor.control(0.f, 0.f, 0.f, 0.f, gimbal.yaw_torque);
 }
