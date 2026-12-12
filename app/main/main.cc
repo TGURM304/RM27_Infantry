@@ -53,8 +53,8 @@ extern "C" [[noreturn]] void app_entrance(void *args) {
     // Init Basic Components
 
     music::init();
-    logger::init_flash(logger::WARNING);
-    // logger::init(E_UART_1, logger::INFO);
+    // logger::init_flash(logger::WARNING);
+    logger::init(E_UART_1, logger::INFO);
     terminal::init(E_UART_1);
     rc::dr16::init(E_UART_5);
     // rc::ht10::init(E_UART_5);

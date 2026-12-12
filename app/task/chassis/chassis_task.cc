@@ -34,6 +34,7 @@ pid speed_pid4(750, 20, 5, 16384, 16384);
 pid follow_pid(6.f, 0.f, 0.f, 0.f, 6.f);
 
 chassis_t chassis;
+float pos = 0;
 
 // declaration
 void chassis_init();
@@ -47,6 +48,11 @@ void chassis_update(const float &vx, const float &vy, const float &rotate);
 [[noreturn]] void chassis_task(void *args) {
     chassis_init();
 
+    bsp_can_set_callback(E_CAN_3, 0x04, [](bsp_can_e device, uint32_t id, const uint8_t *data, size_t len) {
+        memcpy(&pos, &data[1], 2);
+    });
+    uint8_t cnt = 0;
+
     while (true) {
         // 数据更新和离线检测
         chassis_data_update();
@@ -55,6 +61,16 @@ void chassis_update(const float &vx, const float &vy, const float &rotate);
         if (!chassis.chassis_online) {
             chassis_disable();
         } else {
+            if (++ cnt == 10) {
+                auto msg = chassis_tx();
+                msg->robot_hp = 0;
+                msg->game_state = 0;
+                msg->shooter_heat = 0;
+                msg->shooter_heat_limit = 0;
+                msg->shooter_heat_ps = 0;
+                chassis_tx.send();
+                cnt = 0;
+            }
             chassis_mode_set();
             chassis_reference();
 
@@ -62,7 +78,9 @@ void chassis_update(const float &vx, const float &vy, const float &rotate);
             chassis_update(chassis.vx_cmd, chassis.vy_cmd, chassis.rotate_cmd);
         }
 
-        vofa::send(E_UART_1, chassis.rc.vx, chassis.rc.vy, chassis.rc.s_l, chassis.yaw_motor_angle, chassis_rx.timestamp);
+        vofa::send(E_UART_1, pos);
+        // vofa::send(E_UART_1, motor_3.feedback.speed, motor_3.feedback.timestamp);
+        // vofa::send(E_UART_1, chassis.rc.vx, chassis.rc.vy, chassis.rc.s_l, chassis.yaw_motor_angle, chassis_rx.timestamp);
         os::task::sleep(1);
     }
 }
@@ -94,9 +112,9 @@ void chassis_data_update() {
     chassis_rx();
 
     chassis.rc.s_l = msg.data.s_l;
-    chassis.rc.vx = msg.data.vx / 220.f;
-    chassis.rc.vy = msg.data.vy / 220.f;
-    chassis.rc.rotate = msg.data.rotate / 110.f;
+    chassis.rc.vx = static_cast<float>(msg.data.vx) / 220.f;
+    chassis.rc.vy = static_cast<float>(msg.data.vy) / 220.f;
+    chassis.rc.rotate = static_cast<float>(msg.data.rotate) / 110.f;
 
     chassis.yaw_motor_angle = msg.data.yaw_motor_angle;
     chassis.yaw_rc_delta = msg.data.yaw_rc_delta;
@@ -152,8 +170,8 @@ void chassis_reference() {
     chassis.last_chassis_mode = chassis.chassis_mode;
 }
 void chassis_update(const float &vx, const float &vy, const float &rotate) {
-    motor_1.update(speed_pid1.update(motor_1.feedback.speed, ((  vy + vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
-    motor_2.update(speed_pid2.update(motor_2.feedback.speed, ((  vy - vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
-    motor_3.update(speed_pid3.update(motor_3.feedback.speed, (( -vy - vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
-    motor_4.update(speed_pid4.update(motor_4.feedback.speed, (( -vy + vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
+    motor_1.update(speed_pid1.update(motor_1.feedback.speed, ((  vy - vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
+    motor_2.update(speed_pid2.update(motor_2.feedback.speed, (( -vy - vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
+    motor_3.update(speed_pid3.update(motor_3.feedback.speed, (( -vy + vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
+    motor_4.update(speed_pid4.update(motor_4.feedback.speed, ((  vy + vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS));
 }

@@ -29,7 +29,6 @@ void vision::vision_callback(bsp_uart_e device, const uint8_t *data, size_t len)
 }
 
 void vision::init() {
-    bsp_uart_set_baudrate(E_UART_10, 1000000);
     bsp_uart_set_callback(E_UART_10, vision::vision_callback);
 }
 void vision::send(uint8_t mode, const float *q, float yaw, float yaw_vel, float pitch, float pitch_vel) {
