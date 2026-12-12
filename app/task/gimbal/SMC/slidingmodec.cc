@@ -30,7 +30,7 @@ float smc::smc_update(float angle_target, float angle_now, float angle_vel)
 
 	if (abs(error) < 1)
 	{
-		error = angle  - target;
+		error = remainder(angle - target, 360.f);
 
 		s = error_dot + C * error; //smc surface
 		output = J * (target_ddot - C * error_dot - epsilon * Sat(s) - K * s);
