@@ -73,12 +73,12 @@ extern "C" [[noreturn]] void app_entrance(void *args) {
     music::play_blocking(ready_tone);
 
     // Init Application Tasks
-    BSP_ASSERT(os::task::static_create(
-    gimbal_task, nullptr, "gimbal_task", 512, os::task::Priority::HIGH
-    ));
     // BSP_ASSERT(os::task::static_create(
-    // chassis_task, nullptr, "chassis_task", 512, os::task::Priority::HIGH
+    // gimbal_task, nullptr, "gimbal_task", 512, os::task::Priority::HIGH
     // ));
+    BSP_ASSERT(os::task::static_create(
+    chassis_task, nullptr, "chassis_task", 512, os::task::Priority::HIGH
+    ));
     // BSP_ASSERT(os::task::static_create(
     // shoot_task, nullptr, "shoot_task", 512, os::task::Priority::HIGH
     // ));

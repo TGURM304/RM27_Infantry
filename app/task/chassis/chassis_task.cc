@@ -2,20 +2,20 @@
 // Created by JJ on 2026/10/31.
 //
 #include "chassis_task.h"
-
-#include <iso646.h>
-
 #include "def.h"
 
+#include "bsp/can.h"
+#include "bsp/sys.h"
+#include "bsp/time.h"
 #include "utils/os.h"
 #include "motor/dji.h"
-#include "motor/dm.h"
 #include "controller/pid.h"
 #include "utils/msg.h"
 #include "utils/vofa.h"
 
 constexpr float SQRT2 = M_SQRT2;
 constexpr float fpi = M_PI;
+constexpr uint32_t feedback_timeout_ms = 100;
 
 using namespace motor;
 using namespace controller;
@@ -34,23 +34,23 @@ pid speed_pid4(750, 20, 5, 16384, 16384);
 pid follow_pid(6.f, 0.f, 0.f, 0.f, 6.f);
 
 chassis_t chassis;
-float pos = 0;
+static uint16_t yaw_pos = 0x8000;
 
 // declaration
 void chassis_init();
 void chassis_disable();
 void chassis_safety_check();
 void chassis_data_update();
-void chassis_mode_set();
-void chassis_reference();
+void chassis_console();
 void chassis_update(const float &vx, const float &vy, const float &rotate);
 // task
 [[noreturn]] void chassis_task(void *args) {
     chassis_init();
 
-    bsp_can_set_callback(E_CAN_3, 0x04, [](bsp_can_e device, uint32_t id, const uint8_t *data, size_t len) {
-        memcpy(&pos, &data[1], 2);
-    });
+    BSP_ASSERT(bsp_can_set_callback(E_CAN_3, 0x24, [](bsp_can_e, uint32_t, const uint8_t *data, size_t len) {
+        if (len != 8) return;
+        yaw_pos = (static_cast<uint16_t>(data[1]) << 8) | data[2];
+    }) == BSP_STATUS_OK);
     uint8_t cnt = 0;
 
     while (true) {
@@ -58,29 +58,28 @@ void chassis_update(const float &vx, const float &vy, const float &rotate);
         chassis_data_update();
         chassis_safety_check();
 
+        if (chassis.chassis_online && ++cnt == 10) {
+            auto msg = chassis_tx();
+            msg->robot_hp = 0;
+            msg->game_state = 0;
+            msg->shooter_heat = 0;
+            msg->shooter_heat_limit = 0;
+            msg->shooter_heat_ps = 0;
+            chassis_tx.send();
+            cnt = 0;
+        }
+
         if (!chassis.chassis_online) {
             chassis_disable();
         } else {
-            if (++ cnt == 10) {
-                auto msg = chassis_tx();
-                msg->robot_hp = 0;
-                msg->game_state = 0;
-                msg->shooter_heat = 0;
-                msg->shooter_heat_limit = 0;
-                msg->shooter_heat_ps = 0;
-                chassis_tx.send();
-                cnt = 0;
-            }
-            chassis_mode_set();
-            chassis_reference();
-
+            chassis_console();
             // control
             chassis_update(chassis.vx_cmd, chassis.vy_cmd, chassis.rotate_cmd);
         }
 
-        vofa::send(E_UART_1, pos);
+        vofa::send(E_UART_1, chassis.yaw_motor_angle);
         // vofa::send(E_UART_1, motor_3.feedback.speed, motor_3.feedback.timestamp);
-        // vofa::send(E_UART_1, chassis.rc.vx, chassis.rc.vy, chassis.rc.s_l, chassis.yaw_motor_angle, chassis_rx.timestamp);
+        // vofa::send(E_UART_1, chassis.rc.vx, chassis.rc.vy, static_cast<uint8_t>(chassis.chassis_mode), chassis.yaw_motor_angle, chassis_rx.timestamp);
         os::task::sleep(1);
     }
 }
@@ -96,33 +95,32 @@ void chassis_disable() {
     motor_1.update(0), motor_2.update(0), motor_3.update(0), motor_4.update(0);
     speed_pid1.clear(), speed_pid2.clear(), speed_pid3.clear(), speed_pid4.clear();
 }
-void chassis_mode_set() {
-    switch (chassis.rc.s_l) {
-        case -1:chassis.chassis_mode = CHASSIS_DISABLE; break;
-        case  0:chassis.chassis_mode = CHASSIS_FOLLOW; break;
-        case  1:chassis.chassis_mode = CHASSIS_SPIN; break;
-        default: ;
-    }
-}
 void chassis_safety_check() {
-    chassis.chassis_online = bsp_time_get_ms() - chassis_rx.timestamp < 100 and chassis_rx.state().data.gimbal_online;
+    chassis.chassis_online = bsp_time_get_ms() - chassis_rx.timestamp < feedback_timeout_ms;
 }
 void chassis_data_update() {
     auto msg = chassis_rx.state();
     chassis_rx();
 
-    chassis.rc.s_l = msg.data.s_l;
+    switch (msg.data.chassis_mode) {
+        case CHASSIS_DISABLE: chassis.chassis_mode = CHASSIS_DISABLE; break;
+        case CHASSIS_FOLLOW: chassis.chassis_mode = CHASSIS_FOLLOW; break;
+        case CHASSIS_SPIN: chassis.chassis_mode = CHASSIS_SPIN; break;
+        default: chassis.chassis_mode = CHASSIS_DISABLE; break;
+    }
     chassis.rc.vx = static_cast<float>(msg.data.vx) / 220.f;
     chassis.rc.vy = static_cast<float>(msg.data.vy) / 220.f;
     chassis.rc.rotate = static_cast<float>(msg.data.rotate) / 110.f;
 
-    chassis.yaw_motor_angle = msg.data.yaw_motor_angle;
     chassis.yaw_rc_delta = msg.data.yaw_rc_delta;
 
     chassis.chassis_rotate_speed = (motor_1.feedback.speed + motor_2.feedback.speed + motor_3.feedback.speed + motor_4.feedback.speed)
             * WHEEL_RADIUS / (4.f * WHEEL_CENTER_DISTANCE);
+
+    constexpr float yaw_p_max = 3.14159f;
+    chassis.yaw_motor_angle = static_cast<float>(yaw_pos) * (2.f * yaw_p_max / UINT16_MAX) - yaw_p_max;
 }
-void chassis_reference() {
+void chassis_console() {
     switch (chassis.chassis_mode) {
         case CHASSIS_DISABLE : {
             chassis.vx_cmd = 0, chassis.vy_cmd = 0; chassis.rotate_cmd = 0;

@@ -3,21 +3,13 @@
 //
 #pragma once
 #include "stdint.h"
+#include "def.h"
 
 #define WHEEL_RADIUS 0.07615f
 #define WHEEL_CENTER_DISTANCE 0.258f
 
-enum chassis_mode_e{
-    CHASSIS_DISABLE,           //
-    CHASSIS_FOLLOW,         // 底盘跟随云台
-    CHASSIS_SINGLE,         // 底盘独立控制
-    CHASSIS_SPIN            // 底盘小陀螺
-};
-
 typedef struct {
     struct {
-        int8_t s_l;
-
         float vx;       // 遥控器前后平移指令，坐标变换前，m/s
         float vy;       // 遥控器左右平移指令，坐标变换前，m/s
         float rotate;   // rad/s

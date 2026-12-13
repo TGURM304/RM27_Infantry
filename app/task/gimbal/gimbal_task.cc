@@ -29,7 +29,8 @@ dm yaw_motor("Yaw", {.slave_id = 0x04,.master_id = 0x24,.port = E_CAN_3,.mode = 
 
 // 滑膜控制算法
 smc YawSMC(30.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00038f, 0.01f);
-smc PitchSMC(25.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00045f, 0.5f);
+// smc PitchSMC(30.f, 70.f, 0.001f, 21.f, 27.f, 7.f, 0.00045f, 0.5f);
+smc PitchSMC(25.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00025f, 0.5f);
 
 //PID
 pid pitch_speed(1.2f, 0.005, 1.f, 1.f, 10);
@@ -77,12 +78,15 @@ void gimbal_update();
         } else {
             if (++cnt > 10) {
                 auto msg = gimbal_tx();
-                msg->s_l = gimbal.rc.s_l;
-                msg->gimbal_online = gimbal.gimbal_online;
+                switch (gimbal.rc.s_l) {
+                    case -1: msg->chassis_mode = CHASSIS_DISABLE; break;
+                    case  0: msg->chassis_mode = CHASSIS_FOLLOW;  break;
+                    case  1: msg->chassis_mode = CHASSIS_SPIN;    break;
+                    default: msg->chassis_mode = CHASSIS_DISABLE; break;
+                }
                 msg->vx = gimbal.rc.rc_l[0];
                 msg->vy = gimbal.rc.rc_l[1];
                 msg->rotate = gimbal.rc.reserved;
-                msg->yaw_motor_angle = yaw_motor.feedback.pos;
                 msg->yaw_rc_delta = -gimbal.yaw_rc_delta;
                 gimbal_tx.send();
                 cnt = 0;
@@ -105,7 +109,6 @@ void gimbal_init() {
     // motor init
     fold_pitch_motor.init(), pitch_motor.init(), yaw_motor.init();
     fold_pitch_motor.reset(), pitch_motor.reset(), yaw_motor.reset();
-    fold_pitch_motor.enable(), pitch_motor.enable(), yaw_motor.enable();
     // msg init
     gimbal_tx.init(), gimbal_rx.init();
     // variables init
@@ -119,8 +122,6 @@ void gimbal_safety_check() {
 
     if (!gimbal.gimbal_online) {
         fold_pitch_motor.disable(), pitch_motor.disable(), yaw_motor.disable();
-    } else {
-        fold_pitch_motor.enable(), pitch_motor.enable(), yaw_motor.enable();
     }
 }
 void gimbal_mode_set() {
@@ -130,6 +131,10 @@ void gimbal_mode_set() {
         else if (gimbal.rc.s_r ==  1) gimbal.gimbal_mode = GIMBAL_AUTO_AIM;
     }
     else gimbal.gimbal_mode = GIMBAL_DISABLE;
+
+    if (gimbal.last_gimbal_mode == GIMBAL_DISABLE && gimbal.gimbal_mode != GIMBAL_DISABLE) {
+        fold_pitch_motor.enable(), pitch_motor.enable(), yaw_motor.enable();
+    }
 }
 void gimbal_data_update() {
     gimbal.rc = rc::dr16::state();
@@ -184,9 +189,10 @@ void gimbal_console() {
             gimbal.pitch_target -= static_cast<float>(gimbal.rc.rc_r[1]) * 0.5f / 660.f;
             gimbal.pitch_target = std::clamp(gimbal.pitch_target,static_cast<float>(PITCH_MOTOR_UP_LIMIT * 180.f / fpi),
                                                                      static_cast<float>(PITCH_MOTOR_DOWN_LIMIT * 180.f / fpi));
-            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.060;
-            gimbal.pitch_torque = pitch_feedforward + PitchSMC.smc_update(gimbal.pitch_target, gimbal.ins.pitch, gimbal.ins.pitch_vel
-            );
+            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.030;
+            // gimbal.pitch_torque = pitch_feedforward;
+            gimbal.pitch_torque = pitch_feedforward + PitchSMC.smc_update(gimbal.pitch_target, gimbal.ins.pitch, gimbal.ins.pitch_vel);
+            vofa::send(E_UART_1, bsp_time_get_ms(), yaw_motor.feedback.pos, pitch_feedforward, PitchSMC.output, gimbal.pitch_torque, pitch_motor.feedback.pos, pitch_motor.feedback.vel, gimbal.ins.pitch, gimbal.ins.pitch_vel, gimbal.pitch_target);
 
             break;
         }
@@ -209,6 +215,7 @@ void gimbal_console() {
                 gimbal.ins.pitch,
                 gimbal.ins.pitch_vel
             );
+
             // vofa::send(E_UART_1, gimbal.pitch_target, gimbal.yaw_target, vision_rx.pkg.pitch_target * 180.f / fpi, vision_rx.pkg.yaw_target * 180.f / fpi, vision_rx.timestamp, bsp_time_get_ms());
 
             // vision 掉线保护

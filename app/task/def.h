@@ -4,12 +4,16 @@
 #pragma once
 #include <cstdint>
 
-struct data_to_chassis {
-    int8_t s_l;
-    bool gimbal_online;
-    int16_t vx, vy, rotate;
-    float yaw_motor_angle;
+enum chassis_mode_e : uint8_t {
+    CHASSIS_DISABLE,
+    CHASSIS_FOLLOW,
+    CHASSIS_SINGLE,
+    CHASSIS_SPIN
+};
 
+struct data_to_chassis {
+    uint8_t chassis_mode;
+    int16_t vx, vy, rotate;
     float yaw_rc_delta;
 } __attribute__((packed));
 
