@@ -5,10 +5,11 @@
 #include "stdint.h"
 #include "def.h"
 
-#define WHEEL_RADIUS 0.07615f
-#define WHEEL_CENTER_DISTANCE 0.258f
+#define WHEEL_RADIUS 0.07615f                      // 轮子半径
+#define WHEEL_CENTER_DISTANCE 0.258f               // 轮子距底盘中心的距离
 #define CHASSIS_WHEEL_TORQUE_PER_AMP 0.24628237f  // M3508 减速箱输出扭矩系数，N·m/A
 #define CHASSIS_MAX_WHEEL_FORCE 64.683486f        // 按 C620 20 A 限值和轮半径估算的单轮牵引力上限，N
+#define CHASSIS_WHEEL_FRICTION_SPEED 2.f          // 库仑摩擦补偿的线性过渡轮速，rad/s
 
 typedef struct {
     struct {
