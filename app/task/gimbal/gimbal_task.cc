@@ -28,9 +28,9 @@ dm pitch_motor("pitch", {.slave_id = 0x05,.master_id = 0x25,.port = E_CAN_2,.mod
 dm yaw_motor("Yaw", {.slave_id = 0x04,.master_id = 0x24,.port = E_CAN_3,.mode = dm::MIT,.p_max = 3.14159f,.v_max = 30.0f,.t_max = 10.0f});
 
 // 滑膜控制算法
-smc YawSMC(30.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00038f, 0.01f);
-// smc PitchSMC(30.f, 70.f, 0.001f, 21.f, 27.f, 7.f, 0.00045f, 0.5f);
-smc PitchSMC(25.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00025f, 0.5f);
+smc YawSMC(25.f, 40.f, 0.001f, 21.f, 27.f, 7.f, 0.00038f, 0.2f);
+smc PitchSMC(30.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00045f, 0.5f);
+// smc PitchSMC(25.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00025f, 0.5f);
 
 //PID
 pid pitch_speed(1.2f, 0.005, 1.f, 1.f, 10);
@@ -42,10 +42,9 @@ msg::can_receiver<data_to_gimbal, E_CAN_3, 0x322> gimbal_rx;
 gimbal_t gimbal;
 vision::state_t vision_rx{};
 
-float I = 0;
-float U = 0;
-float P = 0;
-uint32_t time = 0;
+// float I = 0;
+// float U = 0;
+// float P = 0;
 
 // declaration
 void gimbal_init();
@@ -59,15 +58,13 @@ void gimbal_update();
     vision::init();
     gimbal_init();
 
-    bsp_can_set_callback(E_CAN_3, 0x7FF, [](bsp_can_e device, uint32_t id, const uint8_t *data, size_t len) {
-        // if (len != 8) return;
-        memcpy(&I, &data[0], 4);
-        memcpy(&U, &data[4], 4);
-        time = bsp_time_get_ms();
-    });
+    // bsp_can_set_callback(E_CAN_3, 0x7FF, [](bsp_can_e device, uint32_t id, const uint8_t *data, size_t len) {
+    //     memcpy(&I, &data[0], 4);
+    //     memcpy(&U, &data[4], 4);
+    // });
     uint8_t cnt = 0;
     while (true) {
-        P = U * I;
+        // P = U * I;
         // 数据更新和离线检测
         gimbal_data_update();
         gimbal_safety_check();
@@ -98,9 +95,9 @@ void gimbal_update();
 
         vision::send(1, &ins::data()->q[0], gimbal.ins.yaw * fpi / 180.f, gimbal.ins.yaw_vel * fpi / 180.f, gimbal.ins.pitch * fpi / 180.f, gimbal.ins.pitch_vel * fpi / 180.f);
 
-        // vofa::send(E_UART_1, I, U, P, time);
+        // vofa::send(E_UART_1, I, U, P);
         // vofa::send(E_UART_1, ins::data()->yaw, ins::data()->roll, ins::data()->pitch, ins::data()->gyro[0], ins::data()->gyro[1], ins::data()->gyro[2]);
-        // vofa::send(E_UART_1, vision::last_update_time(), vision::receive()->pitch_target,vision::receive()->yaw_target, vision_rx.timestamp, vision_rx.pkg.yaw_target, vision_rx.pkg.pitch_target);
+        vofa::send(E_UART_1, vision::last_update_time(), vision::receive()->pitch_target,vision::receive()->yaw_target, vision_rx.timestamp, vision_rx.pkg.yaw_target, vision_rx.pkg.pitch_target);
         os::task::sleep(1);
     }
 }
@@ -128,7 +125,7 @@ void gimbal_mode_set() {
     if (gimbal.rc.s_l != -1) {
         if (gimbal.rc.s_r == -1) gimbal.gimbal_mode = GIMBAL_FOLD;
         else if (gimbal.rc.s_r ==  0) gimbal.gimbal_mode = GIMBAL_UNFOLD;
-        else if (gimbal.rc.s_r ==  1) gimbal.gimbal_mode = GIMBAL_AUTO_AIM;
+        else if (gimbal.rc.s_r ==  1) gimbal.gimbal_mode = GIMBAL_UNFOLD;
     }
     else gimbal.gimbal_mode = GIMBAL_DISABLE;
 
@@ -189,7 +186,7 @@ void gimbal_console() {
             gimbal.pitch_target -= static_cast<float>(gimbal.rc.rc_r[1]) * 0.5f / 660.f;
             gimbal.pitch_target = std::clamp(gimbal.pitch_target,static_cast<float>(PITCH_MOTOR_UP_LIMIT * 180.f / fpi),
                                                                      static_cast<float>(PITCH_MOTOR_DOWN_LIMIT * 180.f / fpi));
-            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.030;
+            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.045;
             // gimbal.pitch_torque = pitch_feedforward;
             gimbal.pitch_torque = pitch_feedforward + PitchSMC.smc_update(gimbal.pitch_target, gimbal.ins.pitch, gimbal.ins.pitch_vel);
             vofa::send(E_UART_1, bsp_time_get_ms(), yaw_motor.feedback.pos, pitch_feedforward, PitchSMC.output, gimbal.pitch_torque, pitch_motor.feedback.pos, pitch_motor.feedback.vel, gimbal.ins.pitch, gimbal.ins.pitch_vel, gimbal.pitch_target);
