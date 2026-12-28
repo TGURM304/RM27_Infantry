@@ -21,7 +21,7 @@ constexpr float g = 9.80665f;
 using namespace motor;
 using namespace controller;
 // DM 4340 位置速度模式
-dm fold_pitch_motor("Fold", {.slave_id = 0x03,.master_id = 0x23,.port = E_CAN_2,.mode = dm::POSITION_SPEED,.p_max = 12.5f,.v_max = 30.0f,.t_max = 10.0f});
+dm fold_pitch_motor("Fold", {.slave_id = 0x03,.master_id = 0x23,.port = E_CAN_2,.mode = dm::MIT,.p_max = 12.5f,.v_max = 30.0f,.t_max = 10.0f});
 // DM 4310 MIT 模式
 dm pitch_motor("pitch", {.slave_id = 0x05,.master_id = 0x25,.port = E_CAN_2,.mode = dm::MIT,.p_max = 12.5f,.v_max = 30.0f,.t_max = 10.0f});
 // DM 4310 MIT 模式
@@ -29,7 +29,7 @@ dm yaw_motor("Yaw", {.slave_id = 0x04,.master_id = 0x24,.port = E_CAN_3,.mode = 
 
 // 滑膜控制算法
 smc YawSMC(25.f, 40.f, 0.001f, 21.f, 27.f, 7.f, 0.00038f, 0.2f);
-smc PitchSMC(30.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00045f, 0.5f);
+smc PitchSMC(30.f, 60.f, 0.001f, 21.f, 27.f, 7.f, 0.00045f, 0.5f);
 // smc PitchSMC(25.f, 50.f, 0.001f, 21.f, 27.f, 7.f, 0.00025f, 0.5f);
 
 //PID
@@ -95,9 +95,10 @@ void gimbal_update();
 
         vision::send(1, &ins::data()->q[0], gimbal.ins.yaw * fpi / 180.f, gimbal.ins.yaw_vel * fpi / 180.f, gimbal.ins.pitch * fpi / 180.f, gimbal.ins.pitch_vel * fpi / 180.f);
 
+        vofa::send(E_UART_1, fold_pitch_motor.feedback.timestamp);
         // vofa::send(E_UART_1, I, U, P);
         // vofa::send(E_UART_1, ins::data()->yaw, ins::data()->roll, ins::data()->pitch, ins::data()->gyro[0], ins::data()->gyro[1], ins::data()->gyro[2]);
-        vofa::send(E_UART_1, vision::last_update_time(), vision::receive()->pitch_target,vision::receive()->yaw_target, vision_rx.timestamp, vision_rx.pkg.yaw_target, vision_rx.pkg.pitch_target);
+        // vofa::send(E_UART_1, vision::last_update_time(), vision::receive()->pitch_target,vision::receive()->yaw_target, vision_rx.timestamp, vision_rx.pkg.yaw_target, vision_rx.pkg.pitch_target);
         os::task::sleep(1);
     }
 }
@@ -186,8 +187,7 @@ void gimbal_console() {
             gimbal.pitch_target -= static_cast<float>(gimbal.rc.rc_r[1]) * 0.5f / 660.f;
             gimbal.pitch_target = std::clamp(gimbal.pitch_target,static_cast<float>(PITCH_MOTOR_UP_LIMIT * 180.f / fpi),
                                                                      static_cast<float>(PITCH_MOTOR_DOWN_LIMIT * 180.f / fpi));
-            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.045;
-            // gimbal.pitch_torque = pitch_feedforward;
+            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.039;
             gimbal.pitch_torque = pitch_feedforward + PitchSMC.smc_update(gimbal.pitch_target, gimbal.ins.pitch, gimbal.ins.pitch_vel);
             vofa::send(E_UART_1, bsp_time_get_ms(), yaw_motor.feedback.pos, pitch_feedforward, PitchSMC.output, gimbal.pitch_torque, pitch_motor.feedback.pos, pitch_motor.feedback.vel, gimbal.ins.pitch, gimbal.ins.pitch_vel, gimbal.pitch_target);
 
@@ -206,12 +206,8 @@ void gimbal_console() {
             gimbal.pitch_target = vision_rx.pkg.pitch_target * 180.f / fpi;
             gimbal.pitch_target = std::clamp(gimbal.pitch_target,static_cast<float>(PITCH_MOTOR_UP_LIMIT * 180.f / fpi),
                                                                      static_cast<float>(PITCH_MOTOR_DOWN_LIMIT * 180.f / fpi));
-            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.055;
-
-            gimbal.pitch_torque = pitch_feedforward + PitchSMC.smc_update(gimbal.pitch_target,
-                gimbal.ins.pitch,
-                gimbal.ins.pitch_vel
-            );
+            float pitch_feedforward = -GIMBAL_MASS * g * cosf((-gimbal.ins.pitch - 3.11f) * fpi / 180.f) * 0.040;
+            gimbal.pitch_torque = pitch_feedforward + PitchSMC.smc_update(gimbal.pitch_target, gimbal.ins.pitch, gimbal.ins.pitch_vel);
 
             // vofa::send(E_UART_1, gimbal.pitch_target, gimbal.yaw_target, vision_rx.pkg.pitch_target * 180.f / fpi, vision_rx.pkg.yaw_target * 180.f / fpi, vision_rx.timestamp, bsp_time_get_ms());
 
@@ -231,7 +227,7 @@ void gimbal_console() {
 }
 
 void gimbal_update() {
-     fold_pitch_motor.control(gimbal.fold_motor_target_angle, 4);
+     fold_pitch_motor.control(gimbal.fold_motor_target_angle, 0, 80, 10, 0);
      pitch_motor.control(0.f, 0.f, 0.f, 0.f, gimbal.pitch_torque);
      yaw_motor.control(0.f, 0.f, 0.f, 0.f, gimbal.yaw_torque);
 }
