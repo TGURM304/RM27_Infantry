@@ -15,13 +15,13 @@ using namespace motor;
 using namespace controller;
 using namespace filter;
 
-dji ammo_left("ammo_left", dji::M3508,dji::param_t{.id = 6,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 1.f);
-dji ammo_right("ammo_right", dji::M3508,dji::param_t{.id = 7,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 1.f);
+dji ammo_left("ammo_left", dji::M3508,dji::param_t{.id = 6,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 1.f});
+dji ammo_right("ammo_right", dji::M3508,dji::param_t{.id = 7,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 1.f});
 
 pid ammo_left_pid(750, 20, 5, 16384, 16384);
 pid ammo_right_pid(750, 20, 5, 16384, 16384);
 
-dji trigger_motor("trigger", dji::M2006,dji::param_t{.id = 5,.port = E_CAN_3,.mode = dji::CURRENT}, -1);
+dji trigger_motor("trigger", dji::M2006,dji::param_t{.id = 5,.port = E_CAN_3,.mode = dji::CURRENT});
 pid trigger_pid(700, 1, 1, 16384, 16384);
 low_pass_filter trigger_filter(30.f, 1000.f);
 
@@ -34,9 +34,7 @@ low_pass_filter trigger_filter(30.f, 1000.f);
         const auto rc = rc::dr16::state();
 
         if (rc.valid && bsp_time_get_ms() - rc.timestamp < 100 && (rc.s_r == 1 or rc.s_l == 1)) {
-            if (!ammo_left.enabled || !ammo_right.enabled || !trigger_motor.enabled) {
-                ammo_left.enable(), ammo_right.enable(), trigger_motor.enable();
-            }
+            ammo_left.enable(), ammo_right.enable(), trigger_motor.enable();
             if (rc.s_r == 1) {
                 float l = ammo_left_pid(ammo_left.feedback.speed, -550);
                 float r = ammo_right_pid(ammo_right.feedback.speed, 550);
@@ -70,7 +68,7 @@ low_pass_filter trigger_filter(30.f, 1000.f);
             trigger_motor.update(trigger_pid(trigger_filter.update(trigger_motor.feedback.speed), 0));
         }
 
-        vofa::send(E_UART_1, ammo_left.feedback.speed, ammo_right.feedback.speed, ammo_left.output, ammo_right.output);
+        vofa::send(E_UART_1, ammo_left.state().speed, ammo_right.state().speed, ammo_left.output, ammo_right.output);
 
         os::task::sleep(1);
     }

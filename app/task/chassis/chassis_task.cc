@@ -23,10 +23,10 @@ using namespace controller;
 msg::can_receiver<data_to_chassis, E_CAN_3, 0x311> chassis_rx;
 msg::can_sender<data_to_gimbal, E_CAN_3, 0x322> chassis_tx;
 
-dji motor_1("FL", dji::M3508,dji::param_t{.id = 1,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
-dji motor_2("BL", dji::M3508,dji::param_t{.id = 2,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
-dji motor_3("BR", dji::M3508,dji::param_t{.id = 3,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
-dji motor_4("FR", dji::M3508,dji::param_t{.id = 4,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
+dji motor_1("FL", dji::M3508,dji::param_t{.id = 1,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
+dji motor_2("BL", dji::M3508,dji::param_t{.id = 2,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
+dji motor_3("BR", dji::M3508,dji::param_t{.id = 3,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
+dji motor_4("FR", dji::M3508,dji::param_t{.id = 4,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
 pid vx_pid(120, 0.f, 0.9f, 0.f, CHASSIS_MAX_WHEEL_FORCE * 2.f * SQRT2);
 pid vy_pid(120, 0.f, 0.9f, 0.f, CHASSIS_MAX_WHEEL_FORCE * 2.f * SQRT2);
 pid rotate_pid(16, 0.f, 0.f, 0.f, CHASSIS_MAX_WHEEL_FORCE * 4.f * WHEEL_CENTER_DISTANCE);
@@ -70,13 +70,7 @@ void chassis_update(const float &vx, const float &vy, const float &rotate);
         chassis_safety_check();
 
         if (chassis.chassis_online && ++cnt == 10) {
-            auto msg = chassis_tx();
-            msg->robot_hp = 0;
-            msg->game_state = 0;
-            msg->shooter_heat = 0;
-            msg->shooter_heat_limit = 0;
-            msg->shooter_heat_ps = 0;
-            chassis_tx.send();
+            chassis_tx.send(data_to_gimbal{});
             cnt = 0;
         }
 
@@ -106,11 +100,11 @@ void chassis_disable() {
     wheel_speed_pid_3.clear(), wheel_speed_pid_4.clear();
 }
 void chassis_safety_check() {
-    chassis.chassis_online = bsp_time_get_ms() - chassis_rx.timestamp < 100;
+    const auto state = chassis_rx.state();
+    chassis.chassis_online = state.valid && bsp_time_get_ms() - state.timestamp < 100;
 }
 void chassis_data_update() {
     auto msg = chassis_rx.state();
-    chassis_rx();
 
     switch (msg.data.chassis_mode) {
         case CHASSIS_DISABLE: chassis.chassis_mode = CHASSIS_DISABLE; break;
@@ -211,9 +205,14 @@ void chassis_update(const float &vx, const float &vy, const float &rotate) {
                                  friction_torque(wheel_4_speed_ref, 0.046221f, 0.002625f);
 
     const float slip_speed = (wheel_1_speed - wheel_2_speed + wheel_3_speed - wheel_4_speed) * 0.25f;
-    vofa::send(E_UART_1, time, u, i, p, motor_1.feedback.torque, -motor_2.feedback.torque, -motor_3.feedback.torque, motor_4.feedback.torque,
-                                                motor_1.feedback.speed, -motor_2.feedback.speed, -motor_3.feedback.speed, motor_4.feedback.speed,
-                                                motor_1.feedback.power, motor_2.feedback.power, motor_3.feedback.power,motor_4.feedback.power,
+    const auto motor_1_state = motor_1.state();
+    const auto motor_2_state = motor_2.state();
+    const auto motor_3_state = motor_3.state();
+    const auto motor_4_state = motor_4.state();
+    vofa::send(E_UART_1, time, u, i, p, motor_1_state.torque, -motor_2_state.torque, -motor_3_state.torque, motor_4_state.torque,
+                                                motor_1_state.speed, -motor_2_state.speed, -motor_3_state.speed, motor_4_state.speed,
+                                                motor_1.estimate_power(motor_1_state).value_or(0.f), motor_2.estimate_power(motor_2_state).value_or(0.f),
+                                                motor_3.estimate_power(motor_3_state).value_or(0.f), motor_4.estimate_power(motor_4_state).value_or(0.f),
                                                 chassis.rc.vx, chassis.rc.vy, chassis.rc.rotate, slip_speed,
                                                 vx, vy, rotate, vx_feedback, vy_feedback, rotate_feedback, chassis.yaw_motor_angle);
 

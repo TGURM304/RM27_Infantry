@@ -84,18 +84,18 @@ void gimbal_update();
             gimbal.yaw_torque = 0.f;
         } else {
             if (++cnt > 10) {
-                auto msg = gimbal_tx();
+                data_to_chassis msg{};
                 switch (gimbal.rc.s_l) {
-                    case -1: msg->chassis_mode = CHASSIS_DISABLE; break;
-                    case  0: msg->chassis_mode = CHASSIS_FOLLOW;  break;
-                    case  1: msg->chassis_mode = CHASSIS_SPIN;    break;
-                    default: msg->chassis_mode = CHASSIS_DISABLE; break;
+                    case -1: msg.chassis_mode = CHASSIS_DISABLE; break;
+                    case  0: msg.chassis_mode = CHASSIS_FOLLOW;  break;
+                    case  1: msg.chassis_mode = CHASSIS_SPIN;    break;
+                    default: msg.chassis_mode = CHASSIS_DISABLE; break;
                 }
-                msg->vx = gimbal.rc.rc_l[0];
-                msg->vy = gimbal.rc.rc_l[1];
-                msg->rotate = gimbal.rc.reserved;
-                msg->yaw_rc_delta = -gimbal.yaw_rc_delta;
-                gimbal_tx.send();
+                msg.vx = gimbal.rc.rc_l[0];
+                msg.vy = gimbal.rc.rc_l[1];
+                msg.rotate = gimbal.rc.reserved;
+                msg.yaw_rc_delta = -gimbal.yaw_rc_delta;
+                gimbal_tx.send(msg);
                 cnt = 0;
             }
             gimbal_mode_set();
