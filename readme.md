@@ -1,79 +1,60 @@
-## TRobot
+![TRobot](assets/trobot.svg)
 
-**T**GU **R**obot: The next robot embedded development framework.
+<p align="center">
+  <strong>T</strong>GU <strong>R</strong>obot: The next robot embedded development framework.<br>
+  面向达妙 DM-MC-Board02 的嵌入式开发框架
+</p>
 
-### 快速开始
+## 快速开始
 
-#### step1. 克隆项目代码
-
-```shell
-git clone https://github.com/lym12321/trobot.git --recursive
+```sh
+git clone --recurse-submodules https://github.com/lym12321/trobot.git
+cd trobot
 ```
 
-> [!IMPORTANT]
-> 此处在执行 `git clone` 命令时，应当添加 `--recursive` 参数。
+用 STM32CubeMX 打开 `trobot.ioc`，点击 **Generate Code**。
 
-#### step2. 使用 STM32CubeMX 生成代码
+### 编译
 
-使用 STM32CubeMX 打开 `.ioc` 文件，点击 `GENERATE CODE` 按钮生成代码。
+编译需要 Arm GNU Toolchain、Ninja 和 CMake 3.22 及以上版本。预设可选 `Debug` 或 `Release`。
 
-#### step3. 在 CLion 中打开项目文件夹并配置 CMake 预设
-
-1. 取消勾选默认配置文件的 `Enable profile` 
-2. 选择带有 `preset` 标识的预设配置（一般用 `Debug preset`）
-3. 勾选新配置文件的 `Enable profile`
-
-<div align="center"><img src="assets/Cmake.png" width="80%"></div>
-
-#### step4. 回滚 `.ld` 文件
-
-由于 STM32CubeMX 生成的 `.ld` 文件会覆盖原有文件，因此需要将其回滚到最初的版本。
-<div align="center"><img src="assets/rollback.png" width="80%"></div>
-
-#### step5. 编译烧录
-
-配置 OpenOCD，编译并烧录代码。
-
-1. 添加 `OpenOCD Download & Run`
-
-<div align="center"><img src="assets/OpenOCD_1.png" width="80%"></div>
-
-<div align="center"><img src="assets/OpenOCD_2.png" width="80%"></div>
-
-2. 在 OpenOCD 配置界面选择 trobot 和你使用的烧录配置 `.cfg` 文件
-
-<div align="center"><img src="assets/OpenOCD_3.png" width="80%"></div>
-
-点击绿色小三角编译并烧录程序，确认烧录成功且开发板上的 LED 灯可以正常闪烁。
-
-> [!CAUTION]
-> - 该项目仍在开发中，尚未完成，部分功能可能无法使用。
-> - 此版本相对于前期项目有较大改动，请确保在完全理解项目代码逻辑后使用，**不要**直接复制旧代码的参数和逻辑。
-
-### RTT 文本调试
-
-需要通过调试探针输出短文本时，在任务上下文显式调用 BSP RTT 接口：
-
-```c
-#include "bsp/rtt.h"
-
-(void) bsp_rtt_printf("imu ready: %u\n", ready);
+```sh
+cmake --preset Debug
+cmake --build --preset Debug
 ```
 
-RTT 使用非阻塞的 Up channel 0，缓冲区不足时返回 `BSP_STATUS_BUSY`。接口使用固定格式化缓冲，不创建任务或队列，调用方负责保持单写者。`bsp_rtt_printf()` 的输出上限为 255 字节，生产启动流程不会自动启用 RTT 输出。
+### 烧录
 
-启用 `TROBOT_ENABLE_SYSTEMVIEW=ON` 时，SystemView 使用 Up channel 1，避免与文本调试通道冲突。
+用 OpenOCD 烧录固件。ST-Link 使用 `config/stlink.cfg`，DAPLink 等 CMSIS-DAP 探针使用 `config/daplink.cfg`。
+
+```sh
+openocd -f config/stlink.cfg -c "program build/Debug/trobot.elf reset exit"
+```
+
+看到 `Verified OK` 后，将开发板静置至少 5 秒。启动完成时蜂鸣器连响两声，RGB 灯开始渐变。
+
+## 应用开发
+
+应用层使用 C++23。CMake 会自动编译 `app/` 下的 `.c`、`.cc` 和 `.cpp` 文件。
+
+以底盘控制为例，参照 [`example_task`](app/task/example_task.cc) 的创建流程添加独立任务。
+
+1. 新建 `app/task/chassis_task.cc`，在 `void chassis_task(void *)` 中编写控制循环。
+2. 在 [main.cc](app/main/main.cc) 中声明 `chassis_task`，由 `app_entrance()` 调用 `os::task::create()` 创建任务。
+
+| 目录 | 内容 |
+| --- | --- |
+| app | 应用入口和 FreeRTOS 任务 |
+| components | 电机、遥控、姿态解算、PID |
+| bsp | STM32H723 板级驱动 |
+| config | 链接脚本和 OpenOCD 配置 |
+| docs | [硬件手册](docs/DM-MC-Board02_User_Manual_V1.1.pdf)、[调试与日志](docs/board-debug.md)、[迁移](docs/migration.md) |
 
 ### 可选组件
 
-> [!TIP]
-> - 这部分是可选的 components，可以根据实际需求选择安装。
-> - 每个组件给出了对应的安装命令，可复制后在项目根目录执行。
+按需添加 CMSIS-DSP 或 RoboMaster 裁判系统组件，再运行 `cmake --preset Debug`。
 
-#### RoboMaster 裁判系统通信组件
-
-<https://github.com/lym12321/tr_comp_robomaster>
-
-```shell
+```sh
+git submodule add -f https://github.com/lym12321/tr_comp_cmsis_dsp.git components/cmsis-dsp
 git submodule add -f https://github.com/lym12321/tr_comp_robomaster.git components/robomaster
 ```

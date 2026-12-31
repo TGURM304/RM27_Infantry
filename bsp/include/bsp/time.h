@@ -14,21 +14,23 @@ extern "C" {
  * 获取当前系统时间戳 (ms)
  * @return 当前系统时间戳 (ms)
  */
-uint32_t bsp_time_get_ms();
+uint32_t bsp_time_get_ms(void);
 
 /**
  * ISR-safe system timestamp in milliseconds.
  */
-uint32_t bsp_time_get_ms_isr();
+uint32_t bsp_time_get_ms_isr(void);
 
 /**
- * 获取当前系统时间戳 (us)
+ * 获取当前系统时间戳 (us)。当前配置使用 32 位毫秒 tick，约 49.7 天回绕。
+ * 仅补偿一个挂起的 SysTick。积压多个 tick，或 ISR 在 SysTick 进入后、
+ * 内核计数前抢占时，时间可能倒退。调用此函数的 ISR 必须满足 FreeRTOS 的中断优先级限制。
  * @return 当前系统时间戳 (us)
  */
-uint64_t bsp_time_get_us();
+uint64_t bsp_time_get_us(void);
 
 /**
- * 系统级阻塞 delay (ms)
+ * 系统级阻塞 delay (ms)，内部按 FreeRTOS tick 转换，短延时向上取整
  * @param ms 延时时间 (ms)
  */
 void bsp_time_delay(uint32_t ms);
