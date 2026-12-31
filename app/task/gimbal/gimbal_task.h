@@ -7,7 +7,7 @@
 
 #define GIMBAL_MASS 1.564                 // 云台质量
 
-#define FOLD_MOTOR_DOWN_LIMIT 0.02        // fold motor 折叠角度
+#define FOLD_MOTOR_DOWN_LIMIT 0.02       // fold motor 折叠角度
 #define FOLD_MOTOR_UP_LIMIT -1.15  // fold motor 展开角度
 
 #define PITCH_MOTOR_DOWN_LIMIT 0.43  // pitch motor 低头角度
@@ -18,6 +18,7 @@ enum gimbal_mode_e {
     GIMBAL_FOLD,        // pitch 折叠
     GIMBAL_UNFOLD,      // pitch 展开 陀螺仪角度闭环
     GIMBAL_AUTO_AIM,    // 自瞄模式
+    GIMBAL_SINE,        // 双轴正弦跟随
 };
 
 typedef struct {

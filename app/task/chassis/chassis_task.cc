@@ -30,6 +30,10 @@ dji motor_4("FR", dji::M3508,dji::param_t{.id = 4,.port = E_CAN_1,.mode = dji::C
 pid vx_pid(120, 0.f, 0.9f, 0.f, CHASSIS_MAX_WHEEL_FORCE * 2.f * SQRT2);
 pid vy_pid(120, 0.f, 0.9f, 0.f, CHASSIS_MAX_WHEEL_FORCE * 2.f * SQRT2);
 pid rotate_pid(16, 0.f, 0.f, 0.f, CHASSIS_MAX_WHEEL_FORCE * 4.f * WHEEL_CENTER_DISTANCE);
+pid wheel_speed_pid_1(0.3f, 0.f, 0.f, 0.f, 5.f);
+pid wheel_speed_pid_2(0.3f, 0.f, 0.f, 0.f, 5.f);
+pid wheel_speed_pid_3(0.3f, 0.f, 0.f, 0.f, 5.f);
+pid wheel_speed_pid_4(0.3f, 0.f, 0.f, 0.f, 5.f);
 
 chassis_t chassis;
 static uint16_t yaw_pos = 0x8000;
@@ -98,6 +102,8 @@ void chassis_disable() {
     chassis.vx_cmd = 0, chassis.vy_cmd = 0; chassis.rotate_cmd = 0;
     motor_1.update(0), motor_2.update(0), motor_3.update(0), motor_4.update(0);
     vx_pid.clear(), vy_pid.clear(), rotate_pid.clear();
+    wheel_speed_pid_1.clear(), wheel_speed_pid_2.clear();
+    wheel_speed_pid_3.clear(), wheel_speed_pid_4.clear();
 }
 void chassis_safety_check() {
     chassis.chassis_online = bsp_time_get_ms() - chassis_rx.timestamp < 100;
@@ -131,8 +137,8 @@ void chassis_console() {
             float follow_error = remainder(relative_yaw + yaw_error, 2.f * fpi);
 
             // 对齐车头或车尾，误差折到(-π/2, π/2]
-            // while (follow_error > fpi / 2.f) follow_error -= fpi;
-            // while (follow_error <= -fpi / 2.f) follow_error += fpi;
+            while (follow_error > fpi / 2.f) follow_error -= fpi;
+            while (follow_error <= -fpi / 2.f) follow_error += fpi;
 
             chassis.vx_cmd = chassis.rc.vx * cos(relative_yaw) - chassis.rc.vy * sin(relative_yaw);
             chassis.vy_cmd = chassis.rc.vx * sin(relative_yaw) + chassis.rc.vy * cos(relative_yaw);
@@ -181,15 +187,28 @@ void chassis_update(const float &vx, const float &vy, const float &rotate) {
     const float wheel_3_speed_ref = ((-vy + vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS;
     const float wheel_4_speed_ref = ((vy + vx) / SQRT2 - WHEEL_CENTER_DISTANCE * rotate) / WHEEL_RADIUS;
 
+    const float wheel_1_speed_correction =
+            wheel_speed_pid_1.update(motor_1.feedback.speed, wheel_1_speed_ref);
+    const float wheel_2_speed_correction =
+            wheel_speed_pid_2.update(motor_2.feedback.speed, wheel_2_speed_ref);
+    const float wheel_3_speed_correction =
+            wheel_speed_pid_3.update(motor_3.feedback.speed, wheel_3_speed_ref);
+    const float wheel_4_speed_correction =
+            wheel_speed_pid_4.update(motor_4.feedback.speed, wheel_4_speed_ref);
+
     const float wheel_force_1 = (force_y - force_x) / (2.f * SQRT2) - torque_z / (4.f * WHEEL_CENTER_DISTANCE);
     const float wheel_force_2 = (-force_y - force_x) / (2.f * SQRT2) - torque_z / (4.f * WHEEL_CENTER_DISTANCE);
     const float wheel_force_3 = (-force_y + force_x) / (2.f * SQRT2) - torque_z / (4.f * WHEEL_CENTER_DISTANCE);
     const float wheel_force_4 = (force_y + force_x) / (2.f * SQRT2) - torque_z / (4.f * WHEEL_CENTER_DISTANCE);
 
-    const float wheel_1_torque = wheel_force_1 * WHEEL_RADIUS + friction_torque(wheel_1_speed_ref, 0.039101f, 0.002064f);
-    const float wheel_2_torque = wheel_force_2 * WHEEL_RADIUS + friction_torque(wheel_2_speed_ref, 0.066139f, 0.003022f);
-    const float wheel_3_torque = wheel_force_3 * WHEEL_RADIUS + friction_torque(wheel_3_speed_ref, 0.040164f, 0.002901f);
-    const float wheel_4_torque = wheel_force_4 * WHEEL_RADIUS + friction_torque(wheel_4_speed_ref, 0.046221f, 0.002625f);
+    const float wheel_1_torque = wheel_force_1 * WHEEL_RADIUS + wheel_1_speed_correction +
+                                 friction_torque(wheel_1_speed_ref, 0.039101f, 0.002064f);
+    const float wheel_2_torque = wheel_force_2 * WHEEL_RADIUS + wheel_2_speed_correction +
+                                 friction_torque(wheel_2_speed_ref, 0.066139f, 0.003022f);
+    const float wheel_3_torque = wheel_force_3 * WHEEL_RADIUS + wheel_3_speed_correction +
+                                 friction_torque(wheel_3_speed_ref, 0.040164f, 0.002901f);
+    const float wheel_4_torque = wheel_force_4 * WHEEL_RADIUS + wheel_4_speed_correction +
+                                 friction_torque(wheel_4_speed_ref, 0.046221f, 0.002625f);
 
     const float slip_speed = (wheel_1_speed - wheel_2_speed + wheel_3_speed - wheel_4_speed) * 0.25f;
     vofa::send(E_UART_1, time, u, i, p, motor_1.feedback.torque, -motor_2.feedback.torque, -motor_3.feedback.torque, motor_4.feedback.torque,

@@ -23,15 +23,13 @@ public:
 	C(C), K(K), error_eps(error_eps), q(q), p(p), u_max(u_max), J(J), epsilon(epsilon) {
 	};
 
-	float smc_update(float angle_target, float angle_now, float angle_vel);
+    // 角度用 °，角速度用 °/s，角加速度用 °/s²。
+    float smc_update(float angle_target, float angle_now, float angle_vel,
+                     float target_dot = 0.f, float target_ddot = 0.f);
 
 private:
 	float target;
 	float error;
-	float error_last;
-	float target_dot;
-	float target_ddot;
-	float target_last;
 
 	float s;
 	float ds;

@@ -26,7 +26,12 @@ constexpr uint32_t imu_retry_delay_ms = 500;
 }
 
 extern "C" [[noreturn]] void app_entrance(void *args) {
-    uint32_t hw_failed = bsp_hw_init();
+    constexpr bsp_usb_config_t usb{
+        .cdc_count = BSP_USB_CDC_COUNT,
+        .winusb = USB_WINUSB_ENABLE != 0,
+        .disk = nullptr,
+    };
+    uint32_t hw_failed = bsp_hw_init(&usb);
 
     if ((hw_failed & BSP_HW_IMU) != 0) {
         for (uint32_t attempt = 0; attempt < imu_retry_limit; ++attempt) {
@@ -73,12 +78,12 @@ extern "C" [[noreturn]] void app_entrance(void *args) {
     music::play_blocking(ready_tone);
 
     // Init Application Tasks
-    BSP_ASSERT(os::task::static_create(
-    gimbal_task, nullptr, "gimbal_task", 512, os::task::Priority::HIGH
-    ));
     // BSP_ASSERT(os::task::static_create(
-    // chassis_task, nullptr, "chassis_task", 512, os::task::Priority::HIGH
+    // gimbal_task, nullptr, "gimbal_task", 512, os::task::Priority::HIGH
     // ));
+    BSP_ASSERT(os::task::static_create(
+    chassis_task, nullptr, "chassis_task", 512, os::task::Priority::HIGH
+    ));
     // BSP_ASSERT(os::task::static_create(
     // shoot_task, nullptr, "shoot_task", 512, os::task::Priority::HIGH
     // ));

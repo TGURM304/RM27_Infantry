@@ -33,28 +33,44 @@ low_pass_filter trigger_filter(30.f, 1000.f);
     while (true) {
         const auto rc = rc::dr16::state();
 
-        if (rc.valid && bsp_time_get_ms() - rc.timestamp < 100 && (rc.s_r == 0 or rc.s_r == 1)) {
+        if (rc.valid && bsp_time_get_ms() - rc.timestamp < 100 && (rc.s_r == 1 or rc.s_l == 1)) {
             if (!ammo_left.enabled || !ammo_right.enabled || !trigger_motor.enabled) {
                 ammo_left.enable(), ammo_right.enable(), trigger_motor.enable();
             }
             if (rc.s_r == 1) {
-                ammo_left.update(ammo_left_pid(ammo_left.feedback.speed, -550));
-                ammo_right.update(ammo_right_pid(ammo_right.feedback.speed, 550));
-                trigger_motor.update(trigger_pid(trigger_filter.update(trigger_motor.feedback.speed), 17));
+                float l = ammo_left_pid(ammo_left.feedback.speed, -550);
+                float r = ammo_right_pid(ammo_right.feedback.speed, 550);
+
+                ammo_left.update(l);
+                ammo_right.update(r);
+
+                if (rc.s_l == 1) trigger_motor.update(trigger_pid(trigger_filter.update(trigger_motor.feedback.speed), 15));
+                else {
+                    trigger_pid.clear();
+                    trigger_motor.update(trigger_pid(trigger_filter.update(trigger_motor.feedback.speed), 0));
+                }
+
             } else {
-                ammo_left.update(ammo_left_pid(ammo_left.feedback.speed, 0));
-                ammo_right.update(ammo_right_pid(ammo_right.feedback.speed, 0));
+                ammo_left_pid.clear(), ammo_right_pid.clear(), trigger_pid.clear();
+                float l = ammo_left_pid(ammo_left.feedback.speed, 0);
+                float r = ammo_right_pid(ammo_right.feedback.speed, 0);
+
+                ammo_left.update(l);
+                ammo_right.update(r);
                 trigger_motor.update(trigger_pid(trigger_filter.update(trigger_motor.feedback.speed), 0));
             }
-        } else if (ammo_left.enabled || ammo_right.enabled || trigger_motor.enabled) {
+        } else {
             // ammo_left.disable(), ammo_right.disable(), trigger_motor.disable();
-            // ammo_left_pid.clear(), ammo_right_pid.clear(), trigger_pid.clear();
-            ammo_left.update(ammo_left_pid(ammo_left.feedback.speed, 0));
-            ammo_right.update(ammo_right_pid(ammo_right.feedback.speed, 0));
+            ammo_left_pid.clear(), ammo_right_pid.clear(), trigger_pid.clear();
+            float l = ammo_left_pid(ammo_left.feedback.speed, 0);
+            float r = ammo_right_pid(ammo_right.feedback.speed, 0);
+
+            ammo_left.update(l);
+            ammo_right.update(r);
             trigger_motor.update(trigger_pid(trigger_filter.update(trigger_motor.feedback.speed), 0));
         }
 
-        // vofa::send(E_UART_1, ammo_left.feedback.speed, ammo_right.feedback.speed);
+        vofa::send(E_UART_1, ammo_left.feedback.speed, ammo_right.feedback.speed, ammo_left.output, ammo_right.output);
 
         os::task::sleep(1);
     }
