@@ -15,13 +15,13 @@ using namespace motor;
 using namespace controller;
 using namespace filter;
 
-dji ammo_left("ammo_left", dji::M3508,dji::param_t{.id = 6,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 1.f);
-dji ammo_right("ammo_right", dji::M3508,dji::param_t{.id = 7,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 1.f);
+dji ammo_left("ammo_left", dji::M3508,dji::param_t{.id = 6,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 1.f});
+dji ammo_right("ammo_right", dji::M3508,dji::param_t{.id = 7,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 1.f});
 
 pid ammo_left_pid(750, 20, 5, 16384, 16384);
 pid ammo_right_pid(750, 20, 5, 16384, 16384);
 
-dji trigger_motor("trigger", dji::M2006,dji::param_t{.id = 5,.port = E_CAN_3,.mode = dji::CURRENT}, -1);
+dji trigger_motor("trigger", dji::M2006,dji::param_t{.id = 5,.port = E_CAN_3,.mode = dji::CURRENT});
 pid trigger_pid(700, 1, 1, 16384, 16384);
 low_pass_filter trigger_filter(30.f, 1000.f);
 
@@ -34,13 +34,11 @@ low_pass_filter trigger_filter(30.f, 1000.f);
         const auto rc = rc::dr16::state();
 
         if (rc.valid && bsp_time_get_ms() - rc.timestamp < 100 && rc.s_r == 0) {
-            if (!ammo_left.enabled || !ammo_right.enabled || !trigger_motor.enabled) {
-                ammo_left.enable(), ammo_right.enable(), trigger_motor.enable();
-            }
+            ammo_left.enable(), ammo_right.enable(), trigger_motor.enable();
             ammo_left.update(ammo_left_pid(ammo_left.feedback.speed, -550));
             ammo_right.update(ammo_right_pid(ammo_right.feedback.speed, 550));
             trigger_motor.update(trigger_pid(trigger_filter.update(trigger_motor.feedback.speed), 17));
-        } else if (ammo_left.enabled || ammo_right.enabled || trigger_motor.enabled) {
+        } else {
             // ammo_left.disable(), ammo_right.disable(), trigger_motor.disable();
             // ammo_left_pid.clear(), ammo_right_pid.clear(), trigger_pid.clear();
             ammo_left.update(0);

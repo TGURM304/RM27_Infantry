@@ -22,10 +22,10 @@ using namespace controller;
 msg::can_receiver<data_to_chassis, E_CAN_3, 0x311> chassis_rx;
 msg::can_sender<data_to_gimbal, E_CAN_3, 0x322> chassis_tx;
 
-dji motor_1("FL", dji::M3508,dji::param_t{.id = 1,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
-dji motor_2("BL", dji::M3508,dji::param_t{.id = 2,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
-dji motor_3("BR", dji::M3508,dji::param_t{.id = 3,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
-dji motor_4("FR", dji::M3508,dji::param_t{.id = 4,.port = E_CAN_1,.mode = dji::CURRENT}, -1, 268.f / 17.f);
+dji motor_1("FL", dji::M3508,dji::param_t{.id = 1,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
+dji motor_2("BL", dji::M3508,dji::param_t{.id = 2,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
+dji motor_3("BR", dji::M3508,dji::param_t{.id = 3,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
+dji motor_4("FR", dji::M3508,dji::param_t{.id = 4,.port = E_CAN_1,.mode = dji::CURRENT, .ratio = 268.f / 17.f});
 pid speed_pid1(750, 20, 5, 16384, 16384);
 pid speed_pid2(750, 20, 5, 16384, 16384);
 pid speed_pid3(750, 20, 5, 16384, 16384);
@@ -59,13 +59,7 @@ void chassis_update(const float &vx, const float &vy, const float &rotate);
         chassis_safety_check();
 
         if (chassis.chassis_online && ++cnt == 10) {
-            auto msg = chassis_tx();
-            msg->robot_hp = 0;
-            msg->game_state = 0;
-            msg->shooter_heat = 0;
-            msg->shooter_heat_limit = 0;
-            msg->shooter_heat_ps = 0;
-            chassis_tx.send();
+            chassis_tx.send(data_to_gimbal{});
             cnt = 0;
         }
 
@@ -96,11 +90,11 @@ void chassis_disable() {
     speed_pid1.clear(), speed_pid2.clear(), speed_pid3.clear(), speed_pid4.clear();
 }
 void chassis_safety_check() {
-    chassis.chassis_online = bsp_time_get_ms() - chassis_rx.timestamp < feedback_timeout_ms;
+    const auto state = chassis_rx.state();
+    chassis.chassis_online = state.valid && bsp_time_get_ms() - state.timestamp < feedback_timeout_ms;
 }
 void chassis_data_update() {
-    auto msg = chassis_rx.state();
-    chassis_rx();
+    const auto msg = chassis_rx.state();
 
     switch (msg.data.chassis_mode) {
         case CHASSIS_DISABLE: chassis.chassis_mode = CHASSIS_DISABLE; break;

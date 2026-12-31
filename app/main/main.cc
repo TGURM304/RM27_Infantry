@@ -23,6 +23,8 @@ extern void shoot_task(void *args);
 namespace {
 constexpr uint32_t imu_retry_limit = 3;
 constexpr uint32_t imu_retry_delay_ms = 500;
+StaticTask_t chassis_task_buffer;
+StackType_t chassis_task_stack[512];
 }
 
 extern "C" [[noreturn]] void app_entrance(void *args) {
@@ -81,9 +83,11 @@ extern "C" [[noreturn]] void app_entrance(void *args) {
     // BSP_ASSERT(os::task::static_create(
     // gimbal_task, nullptr, "gimbal_task", 512, os::task::Priority::HIGH
     // ));
-    BSP_ASSERT(os::task::static_create(
-    chassis_task, nullptr, "chassis_task", 512, os::task::Priority::HIGH
-    ));
+    BSP_ASSERT(xTaskCreateStatic(
+        chassis_task, "chassis_task", 512, nullptr,
+        static_cast<UBaseType_t>(os::task::Priority::HIGH),
+        chassis_task_stack, &chassis_task_buffer
+    ) != nullptr);
     // BSP_ASSERT(os::task::static_create(
     // shoot_task, nullptr, "shoot_task", 512, os::task::Priority::HIGH
     // ));
