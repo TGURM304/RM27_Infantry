@@ -12,7 +12,7 @@ set(CHERRYUSB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cherryusb")
 
 add_subdirectory(third_party/segger)
 
-file(GLOB_RECURSE SOURCES
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/easyflash/*.c"
@@ -26,6 +26,11 @@ list(APPEND SOURCES
     "${CHERRYUSB_DIR}/port/dwc2/usb_glue_st.c"
 )
 
+# Route EP0 CLEAR_FEATURE through the BSP before the driver clears a BOT halt.
+set_source_files_properties("${CHERRYUSB_DIR}/core/usbd_core.c" PROPERTIES
+    COMPILE_DEFINITIONS usbd_ep_clear_stall=usb_clear_halt
+)
+
 add_library(bsp STATIC ${SOURCES})
 target_include_directories(bsp
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -37,8 +42,14 @@ target_include_directories(bsp
     PRIVATE ${CHERRYUSB_DIR}/common
     PRIVATE ${CHERRYUSB_DIR}/core
     PRIVATE ${CHERRYUSB_DIR}/class/cdc
+    PRIVATE ${CHERRYUSB_DIR}/class/msc
     PRIVATE ${CHERRYUSB_DIR}/class/hub
     PRIVATE ${CHERRYUSB_DIR}/port/dwc2
+)
+
+target_compile_definitions(bsp PUBLIC
+    USB_CDC_COUNT=${TROBOT_USB_CDC_COUNT}
+    USB_WINUSB_ENABLE=$<BOOL:${TROBOT_USB_WINUSB}>
 )
 
 target_link_libraries(bsp

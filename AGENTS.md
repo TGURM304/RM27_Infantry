@@ -22,17 +22,16 @@ Do not apply project-wide naming, formatting, or cleanup rules to generated or t
 - `cmake --preset Debug`: configure the Ninja Debug build with `cmake/gcc-arm-none-eabi.cmake`.
 - `cmake --build --preset Debug`: build firmware; `app` uses `-Werror`.
 - `cmake --build --preset Release`: build the optimized preset.
-- `cmake --build --preset Debug --target flash_and_verify`: flash and verify through OpenOCD using `stlink.cfg`.
 
 ### OpenOCD GDB Debugging
 
-- Before starting OpenOCD, confirm whether the connected debug probe is DAPLink/CMSIS-DAP or ST-Link; do not infer the probe type from prior sessions or the default flash target.
-- Start the GDB server from the repository root with `openocd -f daplink.cfg` for DAPLink/CMSIS-DAP, or `openocd -f stlink.cfg` for ST-Link.
+- Before starting OpenOCD, confirm whether the connected debug probe is DAPLink/CMSIS-DAP or ST-Link; do not infer the probe type from prior sessions or example commands.
+- Start the GDB server from the repository root with `openocd -f config/daplink.cfg` for DAPLink/CMSIS-DAP, or `openocd -f config/stlink.cfg` for ST-Link.
 - In another terminal, run `arm-none-eabi-gdb build/Debug/trobot.elf`, then connect with `target extended-remote localhost:3333`.
 - Use `monitor reset halt` to reproduce initialization paths, set breakpoints, and run `continue`. When leaving a halted session, run `monitor resume` followed by `detach` so the target keeps running.
 - Ensure the ELF matches the firmware on the target. Starting a debug session does not authorize `load`, `monitor program`, or any flash operation; those require an explicit user request.
 
-Use CLion CMake preset profiles. After CubeMX regeneration, check whether `STM32H723XG_FLASH.ld` was overwritten.
+Use CLion CMake preset profiles. Link with `config/STM32H723XG_FLASH.ld`. CubeMX generates a separate root-level script.
 
 ## MCU Design Priorities
 
@@ -66,7 +65,7 @@ For every shared object, identify the producer and consumer contexts. `volatile`
 
 Before calling a FreeRTOS `...FromISR` API, confirm that the configured NVIC preemption priority is numerically greater than or equal to `configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY`. A numerically lower priority value is above the syscall ceiling on Cortex-M and MUST NOT call FreeRTOS, including the critical-section helpers in `bsp/sys.h`. `configMAX_SYSCALL_INTERRUPT_PRIORITY` is the encoded BASEPRI value, not a logical NVIC priority to compare directly. If the priority must change, ask the user to update it through CubeMX rather than editing generated configuration.
 
-Initialize board hardware through `bsp_hw_init()` before starting application tasks. Create tasks from `app_entrance()` using `os::task::static_create()` or FreeRTOS APIs, and keep watchdog refresh paths explicit. Use `os::task::sleep()` or `vTaskDelayUntil()` for periodic work; reserve busy microsecond waits for short hardware timing.
+Initialize board hardware through `bsp_hw_init(&usb)` before starting application tasks. Pass an explicit `bsp_usb_config_t`, zero-initialized to disable USB. Create tasks from `app_entrance()` using `os::task::create()` or FreeRTOS APIs, and keep watchdog refresh paths explicit. Use `os::task::sleep()` or `vTaskDelayUntil()` for periodic work; reserve busy microsecond waits for short hardware timing.
 
 Keep ISRs and HAL callbacks short. Prefer updating bounded state and waking a task over performing application work in interrupt context. DMA-visible buffers must be placed in a DMA-accessible RAM domain; review lifetime, alignment, ownership, and cache behavior before changing UART, CAN, SPI, USB, IMU, or flash paths.
 
@@ -96,7 +95,7 @@ Avoid runtime heap allocation. If dynamic allocation is required, confine it to 
 
 Buffers and referenced messages need explicit capacity, ownership, lifetime, and overflow behavior. Avoid hidden copies; pass small values directly and larger immutable data by reference only when its lifetime is guaranteed across the complete call or deferred-delivery interval.
 
-Check returned status values. Intentionally ignored results must use an explicit `(void)` cast only when failure is known to be harmless. Keep formatted I/O, floating-point formatting, logging, and diagnostic aggregation out of ISRs and high-frequency control paths unless their worst-case cost is measured and accepted.
+Check returned status values unless failure is known to be harmless. Keep formatted I/O, floating-point formatting, logging, and diagnostic aggregation out of ISRs and high-frequency control paths unless their worst-case cost is measured and accepted.
 
 ## Verification by Change Type
 
@@ -108,6 +107,8 @@ Before build verification, every agent MUST determine whether it is running as C
 - Changes affecting ISR/task interaction, DMA, peripherals, or control behavior require a stated hardware-verification plan and a report of what was or was not performed.
 
 No standalone automated test harness is present. Before creating a test directory or supporting test framework, obtain explicit human confirmation. Tests and their support code must address a current risk and remain minimal.
+
+Reproduce failing tests and check the implementation against the behavior contract first. Never change acceptance criteria just to make a test pass. Even when evidence shows an existing test is wrong, explain the expected and observed behavior, the evidence, and the proposed change, then obtain explicit user approval before changing acceptance criteria. This includes removing or weakening assertions, changing expected values, skipping cases, or altering inputs or timing to bypass a failure. Permission to fix a bug does not authorize these changes. If evidence or approval is missing, preserve the original test and report the failure.
 
 Build permission does not authorize OpenOCD, flashing, `load`, `monitor program`, or hardware verify targets; those require an explicit user request. PRs should include a summary, affected modules, build results, hardware verification status, and linked issues when applicable.
 
@@ -129,6 +130,7 @@ Do not rewrite or restructure code speculatively. Follow the existing intent, na
 ### Local Tooling
 
 - Before using a local Python environment or any other language-specific environment, obtain explicit human confirmation on how that environment should be used.
+- At the end of every task, remove temporary files and test artifacts you created, including logs, captures, and scratch builds. Keep only the optional `Debug/` and `Release/` directories under `build/`. Unlink junctions and symlinks before recursive cleanup to protect their targets.
 
 ### Submodule Synchronization
 

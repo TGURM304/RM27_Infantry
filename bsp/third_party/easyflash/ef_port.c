@@ -34,7 +34,6 @@
 #include "w25q64.h"
 
 #define EASYFLASH_AREA_END (EF_START_ADDR + ENV_AREA_SIZE + LOG_AREA_SIZE)
-#define FLASH_BLOCK_ERASE_SIZE (64U * 1024U)
 
 static bool flash_range_valid(uint32_t addr, size_t size) {
     return size > 0 && addr < EASYFLASH_AREA_END &&
@@ -78,11 +77,12 @@ EfErrCode ef_port_init(ef_env const **default_env, size_t *default_env_size) {
  *
  * @return result
  */
-EfErrCode ef_port_read(uint32_t addr, uint32_t *buf, size_t size) {
+EfErrCode ef_port_read(uint32_t addr, void *buf, size_t size) {
     if (buf == NULL || !flash_range_valid(addr, size)) return EF_READ_ERR;
 
-    return OSPI_W25Qxx_ReadBuffer((uint8_t *) buf, addr, size) == OSPI_W25Qxx_OK ?
-        EF_NO_ERR : EF_READ_ERR;
+    if (OSPI_W25Qxx_ReadBuffer(buf, addr, size) != OSPI_W25Qxx_OK) return EF_READ_ERR;
+    if (bsp_flash_initializing) bsp_iwdg_refresh();
+    return EF_NO_ERR;
 }
 
 /**
@@ -106,10 +106,10 @@ EfErrCode ef_port_erase(uint32_t addr, size_t size) {
     while (remaining > 0) {
         size_t erase_size = EF_ERASE_MIN_SIZE;
         int8_t result;
-        if (erase_addr % FLASH_BLOCK_ERASE_SIZE == 0 &&
-            remaining >= FLASH_BLOCK_ERASE_SIZE) {
-            result = OSPI_W25Qxx_BlockErase_64K(erase_addr);
-            erase_size = FLASH_BLOCK_ERASE_SIZE;
+        /* A 64 KiB erase can take 2 s, longer than the shortest IWDG period. */
+        if (erase_addr % W25Qxx_BlockSize_32K == 0 && remaining >= W25Qxx_BlockSize_32K) {
+            result = OSPI_W25Qxx_BlockErase_32K(erase_addr);
+            erase_size = W25Qxx_BlockSize_32K;
         } else {
             result = OSPI_W25Qxx_SectorErase(erase_addr);
         }

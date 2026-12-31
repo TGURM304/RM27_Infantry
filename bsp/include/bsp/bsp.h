@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "bsp/usb.h"
 
 typedef enum {
     BSP_HW_LED    = 1U << 0,
@@ -16,7 +17,6 @@ typedef enum {
     BSP_HW_ADC    = 1U << 5,
     BSP_HW_FLASH  = 1U << 6,
     BSP_HW_BUZZER = 1U << 7,
-    BSP_HW_LCD    = 1U << 8,
     BSP_HW_USB    = 1U << 9,
 } bsp_hw_e;
 
@@ -25,14 +25,15 @@ extern "C" {
 #endif
 
 /**
- * bsp 硬件初始化
+ * 初始化板级硬件，usb 指向本次启动的 USB 配置。
  */
-uint32_t bsp_hw_init();
+uint32_t bsp_hw_init(const bsp_usb_config_t *usb);
+bool bsp_user_key_pressed(void);
 
 /**
  * 喂狗
  */
-void bsp_iwdg_refresh();
+void bsp_iwdg_refresh(void);
 
 #ifdef __cplusplus
 }
