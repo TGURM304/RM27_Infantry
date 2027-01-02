@@ -33,6 +33,8 @@ openocd -f config/stlink.cfg -c "program build/Debug/trobot.elf reset exit"
 
 看到 `Verified OK` 后，将开发板静置至少 5 秒。启动完成时蜂鸣器连响两声，RGB 灯开始渐变。
 
+用 USB 连接运行 `trobotd` 的上位机，执行 `trobot list` 即可看到 `board`。[Bridge](https://github.com/lym12321/tr_comp_bridge) 默认使用 USB Bulk，也可以[切换到 CDC 或 UART7](docs/board-debug.md#选择-usb-接口)。收发通道由应用定义。
+
 ## 应用开发
 
 应用层使用 C++23。CMake 会自动编译 `app/` 下的 `.c`、`.cc` 和 `.cpp` 文件。
@@ -40,7 +42,7 @@ openocd -f config/stlink.cfg -c "program build/Debug/trobot.elf reset exit"
 以底盘控制为例，参照 [`example_task`](app/task/example_task.cc) 的创建流程添加独立任务。
 
 1. 新建 `app/task/chassis_task.cc`，在 `void chassis_task(void *)` 中编写控制循环。
-2. 在 [main.cc](app/main/main.cc) 中声明 `chassis_task`，由 `app_entrance()` 调用 `os::task::create()` 创建任务。
+2. 在 [main.cc](app/main/main.cc) 中声明 `chassis_task`，然后在 `init_app()` 中调用 `os::task::create()` 创建任务。
 
 | 目录 | 内容 |
 | --- | --- |
@@ -52,7 +54,7 @@ openocd -f config/stlink.cfg -c "program build/Debug/trobot.elf reset exit"
 
 ### 可选组件
 
-按需添加 CMSIS-DSP 或 RoboMaster 裁判系统组件，再运行 `cmake --preset Debug`。
+按需选择下列组件，添加后重新运行 `cmake --preset Debug`。
 
 ```sh
 git submodule add -f https://github.com/lym12321/tr_comp_cmsis_dsp.git components/cmsis-dsp

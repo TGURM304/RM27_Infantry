@@ -54,18 +54,23 @@ detach
 
 ## 选择 USB 接口
 
-普通启动向 `bsp_hw_init(&usb)` 传入构建配置指定的 CDC 端口数和 WinUSB 开关。CMake 选项 `TROBOT_USB_CDC_COUNT`（0 到 3）和 `TROBOT_USB_WINUSB`（`ON` 或 `OFF`）默认为一个 CDC 端口并启用 WinUSB。下面的调用只启用一个 CDC 端口。
+普通启动时，Bridge 默认通过 USB Bulk 通信，另有一个 CDC 端口可用于调试。Linux 上的 `trobotd` 根据 USB 接口名 `trobot bridge` 自动挂载设备。
+
+要改用串口，在 [ports.h](../app/main/ports.h) 中包含 `bridge/serial.h`，移除 `.winusb` 和 `.winusb_name`，将 `bridge::usb` 改为 `bridge::serial{E_UART_7}` 或 `bridge::serial{E_USB_CDC_0}`。使用 CDC 0 时，至少启用一个 CDC 端口，并设置 `.cdc_name = {"trobot bridge"}`。
+
+CMake 选项 `TROBOT_USB_CDC_COUNT` 指定普通启动的 CDC 端口数（0 到 3，默认 1）。[端口配置](../app/main/ports.h) 中的 `.winusb` 控制 WinUSB，`.cdc_name[i]` 指定第 i 路 CDC 的接口名，默认是 `trobot cdc`。下面的调用只启用一个 CDC 端口。
 
 ```cpp
-const bsp_usb_config_t usb{.cdc_count = 1, .winusb = false, .disk = nullptr};
+bsp_usb_config_t usb{};
+usb.cdc_count = 1;
 uint32_t hw_failed = bsp_hw_init(&usb);
 ```
 
-C 和 C++ 调用者都必须传入配置对象的地址。传入全零配置可关闭 USB。首次初始化后，切换组合需要复位。
+C 和 C++ 调用者都必须传入配置对象的地址。传入全零配置可关闭 USB。关闭 WinUSB 时，需将 Bridge 切换到串口或移除 `app::init_bridge()` 调用。首次初始化后，切换组合需要复位。
 
 维护启动直接调用 `bsp_usb_init(&usb)`，只启用 CDC 0 和只读日志盘。即使普通启动的 CDC 端口数设为 0，固件也为维护模式预留一个端口。接入自定义磁盘时，磁盘描述和上下文需在连接和重连期间保持有效，由一个任务周期调用 `bsp_usb_poll()`，每次最多读取一个 512 字节扇区。
 
-同时启用三路 CDC、WinUSB 和日志盘时，构建选项需设为 `TROBOT_USB_CDC_COUNT=3` 和 `TROBOT_USB_WINUSB=ON`，初始化时传入 `.cdc_count = 3`、`.winusb = true` 和有效的 `.disk`。日志盘使用 OUT `0x05` 和 IN `0x88`。`bsp_usb_init()` 会检查端点数量、方向和 FIFO 容量，资源不足时返回 `BSP_STATUS_ERROR`。
+同时启用三路 CDC、WinUSB 和日志盘时，将 `TROBOT_USB_CDC_COUNT` 设为 3，初始化时传入 `.cdc_count = 3`、`.winusb = true` 和有效的 `.disk`。日志盘使用 OUT `0x05` 和 IN `0x88`。`bsp_usb_init()` 会检查端点数量、方向和 FIFO 容量，资源不足时返回 `BSP_STATUS_ERROR`。
 
 仅启用一个 CDC 端口和 WinUSB 时，WinUSB 端点是 OUT `0x05` 和 IN `0x84`。`bsp_usb_winusb_send()` 成功后会借用 4 字节对齐的发送缓冲区。等 `bsp_usb_winusb_tx_busy()` 返回 `false` 后再修改或释放它。
 
@@ -77,7 +82,7 @@ C 和 C++ 调用者都必须传入配置对象的地址。传入全零配置可�
 
 ## 在串口或 USB CDC 上查看告警
 
-默认固件将 `WARNING` 和 `ERROR` 写入板载 Flash。要同时查看实时输出，在 `app_entrance()` 中启用串口日志，将下面这行放在现有的 `ins::init()` 之前。使用硬件串口时，把两个示例中的 `E_USB_CDC_0` 都换成 `E_UART_1`。[应用入口](../app/main/main.cc)
+默认固件将 `WARNING` 和 `ERROR` 写入板载 Flash。要同时查看实时输出，在 `init_components()` 中的 `ins::init()` 之前加上下面这行。使用 CDC 版 Bridge 时，CDC 0 已被占用，调试请另选空闲端口。使用硬件串口时，把两个示例中的 `E_USB_CDC_0` 都换成 `E_UART_1`。[应用入口](../app/main/main.cc)
 
 ```cpp
 logger::init(E_USB_CDC_0, logger::INFO);
